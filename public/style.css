@@ -32,12 +32,13 @@ body {
 .hint { color: var(--muted); font-size: 14px; margin-top: 12px; }
 .warning { color: #ffd479; font-size: 13px; margin-top: 16px; line-height: 1.6; }
 
-.avatar-wrap { position: relative; width: 200px; height: 200px; margin: 32px 0 24px; }
+.avatar-wrap { position: relative; width: 220px; height: 220px; margin: 28px 0 22px; }
 .avatar {
   position: relative; z-index: 1; width: 100%; height: 100%;
   border-radius: 50%; overflow: hidden;
+  border: 2px solid rgba(156, 201, 191, 0.35);
   background: linear-gradient(180deg, #a6e6ff, #5cc0d6);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.42);
 }
 .avatar img {
   position: absolute; inset: 0; width: 100%; height: 100%;

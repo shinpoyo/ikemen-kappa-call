@@ -11,8 +11,8 @@
 基本は**録音したセリフ**で会話し、想定外の話題のときだけ AI が答えます。
 
 1. ブラウザのマイクで話す(Web Speech API の音声認識。ブラウザ内で処理、サーバー通信なし)
-2. 話した言葉に `public/lines.json` のキーワードが含まれていれば、対応する録音セリフを再生
-3. どれにも当てはまらないときだけ、Claude API(`claude-opus-5-5`)がキャラとして返答して読み上げ(1回の通話で最大5回まで)
+2. 話した言葉に `public/lines.json` のキーワードが含まれていれば、対応する録音セリフを再生し、セリフに合わせて表情を切り替え
+3. どれにも当てはまらないときだけ、Claude API(`claude-opus-5-5`)がキャラとして返答して読み上げ(1回の通話で最大5回まで。前回の通話内容もブラウザに記憶)
 4. AI が使えない・上限に達した・オフのときは、相づちの録音セリフで返す
 5. 「じゃあね」「おやすみ」などで、お別れのセリフのあと自動で電話が切れる
 
@@ -21,7 +21,7 @@
 
 ## セリフと録音
 
-- セリフ・反応するキーワード・録音ファイル名は `public/lines.json` で設定します。上にあるものほど優先されます
+- セリフ・反応するキーワード・録音ファイル名・表情(`expression`)は `public/lines.json` で設定します。上にあるものほど優先されます
 - 録音は `public/voices/` に置きます。`lines.json` には拡張子なしで書き、mp3 / m4a / wav のどれを置いても再生されます
 - 自分の声を元にした合成音声で未録音のセリフを一括生成できます。手順は [docs/合成音声の作り方.md](docs/合成音声の作り方.md)(`npm run voices`)
 - 録音する人向けの台本は [docs/録音台本.md](docs/録音台本.md)。セリフを変えたら `npm run daihon` で作り直せます
@@ -48,7 +48,8 @@ API キーなしで画面だけ試すときは `KAPPA_MOCK=1 npm start`(決ま�
 
 ## キャラクターを変える
 
-- 名前・肩書き・セリフ: `public/lines.json`
+- 名前・肩書き・セリフ・表情の紐付け: `public/lines.json`
+- 立ち絵・表情差分画像: `public/images/`(`normal` / `happy` / `shy` / `gentle` / `talking`)
 - AI が答えるときの性格・口調: `character.js`
 
 ## 環境変数
@@ -67,7 +68,8 @@ API キーなしで画面だけ試すときは `KAPPA_MOCK=1 npm start`(決ま�
 server.js        Express サーバー(/api/chat で Claude の返答を SSE 配信)
 character.js     AI 用のキャラ設定(システムプロンプト)
 public/          通話画面(HTML / CSS / JS)
-public/lines.json  セリフ・キーワード・録音ファイルの対応表
+public/images/   蒼河の立ち絵・表情差分(5種)
+public/lines.json  セリフ・キーワード・録音ファイル・表情の対応表
 public/voices/   録音ファイル置き場
 scripts/         録音台本の生成・合成音声の一括生成スクリプト
 WORK_LOG.md      作業履歴

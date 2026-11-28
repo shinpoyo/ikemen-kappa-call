@@ -30,6 +30,10 @@ app.post("/api/chat", async (req, res) => {
   if (!history.length || history[history.length - 1].role !== "user") {
     return res.status(400).json({ error: "messages の最後は user である必要があります" });
   }
+  const memory = typeof req.body?.memory === "string" ? req.body.memory.trim().slice(0, 1000) : "";
+  const system = memory
+    ? `${systemPrompt}\n\n# 前回までの通話の記憶(自然な範囲で覚えておいてよい)\n${memory}`
+    : systemPrompt;
 
   res.set({
     "Content-Type": "text/event-stream",
@@ -62,7 +66,7 @@ app.post("/api/chat", async (req, res) => {
         // 安全分類器で拒否された場合はサーバー側で自動的に別モデルへフォールバック
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
-        system: systemPrompt,
+        system,
         messages: history,
       },
       { signal: controller.signal },

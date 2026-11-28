@@ -75,3 +75,19 @@
 - 自分の録音(m4a)を置いたセリフは上書きされないこと
 - ブラウザ(Playwright)で m4a・mp3 の再生と、音声がないセリフの読み上げ代用
 - 本物の Style-Bert-VITS2 との接続は未確認(API の仕様は公開されているソースコードで確認)
+
+## 2026-11-28 蒼河のイラスト・表情差分・記憶機能の追加と仕上げ
+
+### 実施内容
+- 蒼河の立ち絵と表情差分4種(`normal` / `happy` / `shy` / `gentle` / `talking`)を `public/images/` に追加し、SVG アバターから置き換え
+  - 頭頂部になじむ河童本来の皿構造と指の水かきを反映、`character.js` にも「手足には水かきがある」設定を追記
+- `public/lines.json` の各セリフに `expression` を設定し、`public/app.js` で再生中・AI 返答中に表情をなめらかに自動切替、話し終わりに通常表情へ戻す処理を追加
+- 前回までの通話内容をブラウザの `localStorage` に保存し、次回通話時の AI 応答(`/api/chat`)に記憶として渡す機能を追加
+- 連続発話時の非同期音声解決(`resolveAudio`)による再生競合を世代番号(`audioGen`)で防止
+- `public/index.html` にファビコン・`apple-touch-icon`・`theme-color`・OGP メタタグを追加し、アバター表示サイズと枠を微調整
+- `docs/screenshot-idle.png` / `docs/screenshot-call.png` と `README.md` を最新画面に合わせて更新
+
+### 確認したこと(ヘッドレス Chrome / モックモード)
+- 全5枚の画像読み込み、発信画面・通話中画面の描画とスクリーンショット撮影
+- 「好きだよ」→照れ(`shy`)、「ちょっと疲れた」→心配(`gentle`)、「きゅうり好き？」→笑顔(`happy`)、想定外の話題→AI モック応答のストリーミング表示
+- 終話後に `localStorage` へ通話回数と直近会話が保存されること、コンソールエラーなし

@@ -5,6 +5,7 @@
 const $ = (sel) => document.querySelector(sel);
 
 const EXPRESSIONS = ["normal", "happy", "shy", "gentle", "talking"];
+const MEMORY_KEY = "ikemen-kappa-memory-v1";
 
 const MALE_VOICE = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i;
 
@@ -13,6 +14,7 @@ const state = {
   muted: false,
   busy: false, // 返答中(再生中・AI生成中)
   messages: [], // AI に渡す会話履歴
+  memory: "", // 前回までの通話の記憶(localStorage)
   lines: null,
   aiCount: 0,
   fallbackIndex: 0,
@@ -20,6 +22,7 @@ const state = {
   listening: false,
   abort: null,
   speakQueue: 0,
+  audioGen: 0, // 再生キャンセル検知用の世代番号
   streamDone: true,
   hangupAfterSpeak: false,
   timerId: null,
@@ -129,14 +132,15 @@ async function say(reply, fallbackExpression) {
   setExpression(reply.expression || fallbackExpression || guessExpression(reply.text));
   state.messages.push({ role: "assistant", content: reply.text });
 
+  const gen = state.audioGen;
   state.speakQueue++;
   setSpeaking(true);
   const url = await resolveAudio(reply.audio);
-  if (!state.active) return;
+  if (!state.active || gen !== state.audioGen) return;
   const player = state.player;
   let finished = false;
   const done = (failed) => {
-    if (finished) return;
+    if (finished || gen !== state.audioGen) return;
     finished = true;
     player.onended = player.onerror = null;
     if (failed) {
@@ -187,6 +191,7 @@ function finishOne() {
 }
 
 function stopAllAudio() {
+  state.audioGen++;
   speechSynthesis.cancel();
   state.player.onended = state.player.onerror = null;
   state.player.pause();
@@ -318,7 +323,7 @@ async function askAI() {
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: state.messages }),
+      body: JSON.stringify({ messages: state.messages, memory: state.memory }),
       signal: controller.signal,
     });
     if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -383,7 +388,15 @@ async function startCall() {
   state.player.play().catch(() => {});
 
   showScreen("call");
-  Object.assign(state, { active: true, muted: false, messages: [], aiCount: 0, speakQueue: 0, hangupAfterSpeak: false });
+  Object.assign(state, {
+    active: true,
+    muted: false,
+    messages: [],
+    memory: formatMemory(loadMemory()),
+    aiCount: 0,
+    speakQueue: 0,
+    hangupAfterSpeak: false,
+  });
   $("#btn-mute").classList.remove("on");
   $("#you").textContent = "";
   setCaption("");
@@ -405,6 +418,7 @@ async function startCall() {
 }
 
 function hangUp() {
+  saveMemory();
   state.active = false;
   state.hangupAfterSpeak = false;
   state.abort?.abort();
@@ -414,6 +428,33 @@ function hangUp() {
   setExpression("normal");
   setStatus("通話終了");
   setTimeout(() => showScreen("idle"), 800);
+}
+
+// ---------- 前回の通話の記憶(ブラウザの localStorage に保存) ----------
+function loadMemory() {
+  try {
+    return JSON.parse(localStorage.getItem(MEMORY_KEY) || "null") || { calls: 0, lastMessages: [] };
+  } catch {
+    return { calls: 0, lastMessages: [] };
+  }
+}
+
+function saveMemory() {
+  if (!state.messages.some((m) => m.role === "user")) return;
+  try {
+    const prev = loadMemory();
+    const lastMessages = state.messages.slice(-6).map((m) => ({
+      role: m.role,
+      content: String(m.content || "").slice(0, 120),
+    }));
+    localStorage.setItem(MEMORY_KEY, JSON.stringify({ calls: prev.calls + 1, lastMessages }));
+  } catch {}
+}
+
+function formatMemory(mem) {
+  if (!mem || !mem.calls || !mem.lastMessages?.length) return "";
+  const lines = mem.lastMessages.map((m) => `${m.role === "user" ? "君" : "俺"}: ${m.content}`);
+  return `これまで${mem.calls}回通話した。\n前回の会話の抜粋:\n${lines.join("\n")}`;
 }
 
 function toggleMute() {
