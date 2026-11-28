@@ -21,11 +21,18 @@
       <div class="avatar-wrap"><div class="avatar" data-avatar></div></div>
       <h1 class="name" data-name>蒼河</h1>
       <p class="sub" data-title>清流のイケメンカッパ</p>
-      <button id="btn-call" class="round green" aria-label="電話をかける">
-        <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
-      </button>
-      <p class="hint">タップして電話をかける</p>
-      <p id="support-warning" class="warning" hidden>このブラウザは音声認識に対応していません。Chrome か Safari をお使いください(文字入力でも話せます)。</p>
+      <div class="idle-actions">
+        <button id="btn-call" class="round green" aria-label="電話をかける">
+          <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
+          <span>電話</span>
+        </button>
+        <button id="btn-chat" class="round teal" aria-label="チャットで話す">
+          <svg viewBox="0 0 24 24"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-3 10H7v-2h10v2zm0-3H7V7h10v2z"/></svg>
+          <span>チャット</span>
+        </button>
+      </div>
+      <p class="hint">電話かチャットを選んで話しかけてみて</p>
+      <p id="support-warning" class="warning" hidden>このブラウザは音声認識に対応していません。Chrome か Safari をお使いください(文字入力・チャットでも話せます)。</p>
     </section>
 
     <!-- 通話中 -->
@@ -56,6 +63,44 @@
           <span>文字</span>
         </button>
       </div>
+    </section>
+
+    <!-- チャット -->
+    <section id="screen-chat" class="screen screen-chat">
+      <header class="chat-header">
+        <button id="btn-chat-back" class="icon-btn" aria-label="戻る">
+          <svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+        </button>
+        <div class="chat-peer">
+          <img id="chat-header-avatar" class="chat-mini-avatar" src="images/normal.jpg" alt="蒼河" />
+          <div class="chat-peer-info">
+            <div class="chat-peer-name" data-name>蒼河</div>
+            <div class="chat-peer-status" id="chat-status">オンライン</div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <button id="btn-chat-to-call" class="icon-btn" aria-label="電話をかける" title="電話をかける">
+            <svg viewBox="0 0 24 24"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>
+          </button>
+          <button id="btn-chat-clear" class="icon-btn" aria-label="履歴をリセット" title="履歴をリセット">
+            <svg viewBox="0 0 24 24"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          </button>
+        </div>
+      </header>
+      <div class="chat-log" id="chat-log" aria-live="polite"></div>
+      <div class="chat-chips" id="chat-chips">
+        <button type="button" class="chip" data-chip="元気？">元気？</button>
+        <button type="button" class="chip" data-chip="きゅうり好き？">きゅうり</button>
+        <button type="button" class="chip" data-chip="ちょっと疲れた">疲れた</button>
+        <button type="button" class="chip" data-chip="お皿のこと教えて">お皿</button>
+        <button type="button" class="chip" data-chip="好きだよ">好き</button>
+      </div>
+      <form id="chat-form" class="chat-form" autocomplete="off">
+        <input id="chat-input" type="text" placeholder="蒼河にメッセージを送る" />
+        <button type="submit" aria-label="送信">
+          <svg viewBox="0 0 24 24"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </form>
     </section>
   </main>
   <script type="module" src="app.js"></script>

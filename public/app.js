@@ -6,6 +6,7 @@ const $ = (sel) => document.querySelector(sel);
 
 const EXPRESSIONS = ["normal", "happy", "shy", "gentle", "talking"];
 const MEMORY_KEY = "ikemen-kappa-memory-v1";
+const CHAT_KEY = "ikemen-kappa-chat-v1";
 
 const MALE_VOICE = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i;
 
@@ -31,6 +32,10 @@ const state = {
   voice: null,
   player: new Audio(),
   audioUrls: new Map(), // セリフの audio → 実際に見つかったファイル(無ければ null)
+  chatMessages: [], // チャット履歴({ role, content, expr, time })
+  chatBusy: false,
+  chatAiCount: 0,
+  chatAbort: null,
 };
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -64,6 +69,24 @@ async function init() {
   speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
 
   $("#btn-call").addEventListener("click", startCall);
+  $("#btn-chat").addEventListener("click", openChat);
+  $("#btn-chat-back").addEventListener("click", closeChat);
+  $("#btn-chat-to-call").addEventListener("click", () => {
+    state.chatAbort?.abort();
+    startCall();
+  });
+  $("#btn-chat-clear").addEventListener("click", clearChat);
+  $("#chat-chips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-chip]");
+    if (chip) sendChat(chip.dataset.chip);
+  });
+  $("#chat-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = $("#chat-input").value.trim();
+    if (!text) return;
+    $("#chat-input").value = "";
+    sendChat(text);
+  });
   $("#btn-hangup").addEventListener("click", hangUp);
   $("#btn-mute").addEventListener("click", toggleMute);
   $("#btn-text").addEventListener("click", () => {
@@ -465,6 +488,244 @@ function toggleMute() {
     if (!state.busy) setStatus("ミュート中");
   } else {
     startListening();
+  }
+}
+
+// ---------- チャットモード(LINE 風テキストトーク) ----------
+function openChat() {
+  state.chatMessages = loadChat();
+  if (!state.chatMessages.length) {
+    const greet = pick(state.lines.greeting);
+    state.chatMessages.push({
+      role: "assistant",
+      content: greet.text,
+      expr: greet.expression || "happy",
+      time: nowTime(),
+    });
+    saveChat();
+  }
+  renderChat();
+  const lastBot = [...state.chatMessages].reverse().find((m) => m.role === "assistant");
+  setChatHeaderExpr(lastBot?.expr || "normal");
+  $("#chat-status").textContent = "オンライン";
+  showScreen("chat");
+  scrollChatBottom();
+}
+
+function closeChat() {
+  state.chatAbort?.abort();
+  setChatBusy(false);
+  showScreen("idle");
+}
+
+function clearChat() {
+  state.chatAbort?.abort();
+  setChatBusy(false);
+  state.chatAiCount = 0;
+  try {
+    localStorage.removeItem(CHAT_KEY);
+  } catch {}
+  const greet = pick(state.lines.greeting);
+  state.chatMessages = [
+    { role: "assistant", content: greet.text, expr: greet.expression || "happy", time: nowTime() },
+  ];
+  saveChat();
+  renderChat();
+  setChatHeaderExpr(greet.expression || "happy");
+  scrollChatBottom();
+}
+
+function renderChat() {
+  const log = $("#chat-log");
+  log.innerHTML = "";
+  for (const msg of state.chatMessages) log.appendChild(createBubbleEl(msg));
+}
+
+function createBubbleEl(msg) {
+  const row = document.createElement("div");
+  row.className = `msg ${msg.role}`;
+  if (msg.role === "assistant") {
+    const img = document.createElement("img");
+    const expr = EXPRESSIONS.includes(msg.expr) ? msg.expr : "normal";
+    img.className = "msg-avatar";
+    img.src = `images/${expr}.jpg`;
+    img.alt = state.lines?.name || "蒼河";
+    row.appendChild(img);
+  }
+  const bubble = document.createElement("div");
+  bubble.className = "msg-bubble";
+  bubble.textContent = msg.content;
+  row.appendChild(bubble);
+  if (msg.time) {
+    const time = document.createElement("span");
+    time.className = "msg-time";
+    time.textContent = msg.time;
+    row.appendChild(time);
+  }
+  return row;
+}
+
+function setChatHeaderExpr(expr) {
+  const safe = EXPRESSIONS.includes(expr) ? expr : "normal";
+  const el = $("#chat-header-avatar");
+  if (el) el.src = `images/${safe}.jpg`;
+}
+
+function setChatBusy(busy) {
+  state.chatBusy = busy;
+  const btn = $("#chat-form button");
+  if (btn) btn.disabled = busy;
+  const status = $("#chat-status");
+  if (status) status.textContent = busy ? "入力中…" : "オンライン";
+}
+
+function scrollChatBottom() {
+  const log = $("#chat-log");
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+function nowTime() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function loadChat() {
+  try {
+    const list = JSON.parse(localStorage.getItem(CHAT_KEY) || "[]");
+    return Array.isArray(list) ? list.slice(-60) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveChat() {
+  try {
+    localStorage.setItem(CHAT_KEY, JSON.stringify(state.chatMessages.slice(-60)));
+  } catch {}
+}
+
+async function sendChat(text) {
+  if (state.chatBusy) return;
+  const clean = text.trim();
+  if (!clean) return;
+
+  const userMsg = { role: "user", content: clean, time: nowTime() };
+  state.chatMessages.push(userMsg);
+  saveChat();
+  $("#chat-log").appendChild(createBubbleEl(userMsg));
+  scrollChatBottom();
+
+  setChatBusy(true);
+
+  // 入力中インジケーターを表示
+  const typingRow = document.createElement("div");
+  typingRow.className = "msg assistant";
+  typingRow.innerHTML = `<img class="msg-avatar" src="images/talking.jpg" alt="蒼河" /><div class="msg-bubble"><span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+  $("#chat-log").appendChild(typingRow);
+  scrollChatBottom();
+
+  const finishReply = (replyText, expr) => {
+    typingRow.remove();
+    const safeExpr = EXPRESSIONS.includes(expr) ? expr : guessExpression(replyText);
+    const botMsg = { role: "assistant", content: replyText, expr: safeExpr, time: nowTime() };
+    state.chatMessages.push(botMsg);
+    saveChat();
+    $("#chat-log").appendChild(createBubbleEl(botMsg));
+    setChatHeaderExpr(safeExpr);
+    scrollChatBottom();
+    setChatBusy(false);
+  };
+
+  // 1. キーワードに合うセリフがあれば自然に少し間を置いて返す
+  const line = findLine(clean);
+  if (line) {
+    const reply = pick(line.replies);
+    await new Promise((r) => setTimeout(r, 320));
+    return finishReply(reply.text, reply.expression || line.expression);
+  }
+
+  // 2. 想定外の話題は許可されていれば AI に任せる
+  const ai = state.lines.ai || {};
+  if (ai.enabled && state.chatAiCount < (ai.maxPerCall ?? 5)) {
+    state.chatAiCount++;
+    const aiResult = await askAIChat(typingRow);
+    if (aiResult) {
+      state.chatMessages.push(aiResult);
+      saveChat();
+      setChatHeaderExpr(aiResult.expr);
+      setChatBusy(false);
+      return;
+    }
+  }
+
+  // 3. それ以外は相づちセリフ
+  const fb = nextFallback();
+  await new Promise((r) => setTimeout(r, 250));
+  finishReply(fb.text, fb.expression);
+}
+
+async function askAIChat(typingRow) {
+  const controller = new AbortController();
+  state.chatAbort = controller;
+  let reply = "";
+  let bubbleEl = null;
+  let avatarEl = null;
+  try {
+    const apiMessages = state.chatMessages.slice(-20).map((m) => ({ role: m.role, content: m.content }));
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: apiMessages, memory: formatMemory(loadMemory()) }),
+      signal: controller.signal,
+    });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const ev = /^event: (.+)$/m.exec(chunk)?.[1];
+        const data = JSON.parse(/^data: (.+)$/m.exec(chunk)?.[1] || "{}");
+        if (ev === "delta") {
+          reply += data.text;
+          const expr = guessExpression(reply);
+          if (!bubbleEl) {
+            typingRow.innerHTML = "";
+            avatarEl = document.createElement("img");
+            avatarEl.className = "msg-avatar";
+            avatarEl.alt = state.lines?.name || "蒼河";
+            bubbleEl = document.createElement("div");
+            bubbleEl.className = "msg-bubble";
+            typingRow.appendChild(avatarEl);
+            typingRow.appendChild(bubbleEl);
+          }
+          avatarEl.src = `images/${expr}.jpg`;
+          setChatHeaderExpr(expr);
+          bubbleEl.textContent = reply;
+          scrollChatBottom();
+        } else if (ev === "error") {
+          throw new Error(data.message);
+        }
+      }
+    }
+    if (!reply.trim()) throw new Error("empty");
+    const time = nowTime();
+    const timeEl = document.createElement("span");
+    timeEl.className = "msg-time";
+    timeEl.textContent = time;
+    typingRow.appendChild(timeEl);
+    return { role: "assistant", content: reply.trim(), expr: guessExpression(reply), time };
+  } catch (err) {
+    if (!controller.signal.aborted) console.warn("チャット AI 応答に失敗:", err.message);
+    return null;
+  } finally {
+    if (state.chatAbort === controller) state.chatAbort = null;
   }
 }
 
