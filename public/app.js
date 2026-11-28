@@ -54,7 +54,7 @@ const state = {
   startedAt: 0,
   voice: null,
   player: new Audio(),
-  missingAudio: new Set(),
+  audioUrls: new Map(), // セリフの audio → 実際に見つかったファイル(無ければ null)
 };
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -120,15 +120,37 @@ function nextFallback() {
 }
 
 // ---------- 再生 ----------
+// 拡張子なしの audio(例: "voices/hello-1")は mp3 → m4a → wav の順に探す
+const AUDIO_EXTS = [".mp3", ".m4a", ".wav"];
+
+async function resolveAudio(audio) {
+  if (!audio) return null;
+  if (state.audioUrls.has(audio)) return state.audioUrls.get(audio);
+  const candidates = /\.\w+$/.test(audio) ? [audio] : AUDIO_EXTS.map((e) => audio + e);
+  let found = null;
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { method: "HEAD" });
+      if (res.ok) {
+        found = url;
+        break;
+      }
+    } catch {}
+  }
+  state.audioUrls.set(audio, found);
+  return found;
+}
+
 // 録音ファイルを再生。無い・再生できない場合は読み上げ音声で代用する
-function say(reply) {
+async function say(reply) {
   setCaption(reply.text);
   setStatus("話しています");
   state.messages.push({ role: "assistant", content: reply.text });
-  if (!reply.audio || state.missingAudio.has(reply.audio)) return speak(reply.text);
 
   state.speakQueue++;
   setSpeaking(true);
+  const url = await resolveAudio(reply.audio);
+  if (!state.active) return;
   const player = state.player;
   let finished = false;
   const done = (failed) => {
@@ -136,14 +158,15 @@ function say(reply) {
     finished = true;
     player.onended = player.onerror = null;
     if (failed) {
-      state.missingAudio.add(reply.audio);
+      state.audioUrls.set(reply.audio, null);
       speak(reply.text); // 先に代わりを積んでから終了処理
     }
     finishOne();
   };
+  if (!url) return done(true);
   player.onended = () => done(false);
   player.onerror = () => done(true);
-  player.src = reply.audio;
+  player.src = url;
   player.play().catch(() => done(true));
 }
 
@@ -349,7 +372,7 @@ async function startCall() {
   state.player.play().catch(() => {});
 
   showScreen("call");
-  Object.assign(state, { active: true, muted: false, messages: [], aiCount: 0, hangupAfterSpeak: false });
+  Object.assign(state, { active: true, muted: false, messages: [], aiCount: 0, speakQueue: 0, hangupAfterSpeak: false });
   $("#btn-mute").classList.remove("on");
   $("#you").textContent = "";
   setCaption("");

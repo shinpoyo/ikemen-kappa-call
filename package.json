@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
     "dev": "node --env-file-if-exists=.env --watch server.js",
-    "daihon": "node scripts/recording-list.js"
+    "daihon": "node scripts/recording-list.js",
+    "voices": "node scripts/generate-voices.js"
   },
   "author": "",
   "license": "MIT",

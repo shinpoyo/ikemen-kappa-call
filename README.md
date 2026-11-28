@@ -22,7 +22,8 @@
 ## セリフと録音
 
 - セリフ・反応するキーワード・録音ファイル名は `public/lines.json` で設定します。上にあるものほど優先されます
-- 録音は `public/voices/` に置きます(mp3 / m4a / wav)
+- 録音は `public/voices/` に置きます。`lines.json` には拡張子なしで書き、mp3 / m4a / wav のどれを置いても再生されます
+- 自分の声を元にした合成音声で未録音のセリフを一括生成できます。手順は [docs/合成音声の作り方.md](docs/合成音声の作り方.md)(`npm run voices`)
 - 録音する人向けの台本は [docs/録音台本.md](docs/録音台本.md)。セリフを変えたら `npm run daihon` で作り直せます
 - AI を使う回数は `lines.json` の `ai.maxPerCall`、使わない場合は `ai.enabled` を `false` に
 
@@ -68,6 +69,6 @@ character.js     AI 用のキャラ設定(システムプロンプト)
 public/          通話画面(HTML / CSS / JS)
 public/lines.json  セリフ・キーワード・録音ファイルの対応表
 public/voices/   録音ファイル置き場
-scripts/         録音台本の生成スクリプト
+scripts/         録音台本の生成・合成音声の一括生成スクリプト
 WORK_LOG.md      作業履歴
 ```
