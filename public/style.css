@@ -39,7 +39,13 @@ body {
   background: linear-gradient(180deg, #a6e6ff, #5cc0d6);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
 }
-.avatar svg { width: 100%; height: 100%; display: block; }
+.avatar img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 15%;
+  display: block; opacity: 0; transition: opacity 0.25s ease;
+  user-select: none; -webkit-user-drag: none;
+}
+.avatar img.active { opacity: 1; }
 .ripple { position: absolute; inset: 0; border-radius: 50%; }
 .ripple.on::before, .ripple.on::after {
   content: ""; position: absolute; inset: 0; border-radius: 50%;

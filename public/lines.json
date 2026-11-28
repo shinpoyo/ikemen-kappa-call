@@ -8,8 +8,8 @@
   },
 
   "greeting": [
-    { "audio": "voices/greeting-1", "text": "もしもし、蒼河だ。君から電話をくれるなんて、今日の川はいつもよりきらめいて見えるよ。" },
-    { "audio": "voices/greeting-2", "text": "やあ、待ってたよ。ちょうど君の声が聞きたいと思ってたところさ。" }
+    { "audio": "voices/greeting-1", "text": "もしもし、蒼河だ。君から電話をくれるなんて、今日の川はいつもよりきらめいて見えるよ。", "expression": "happy" },
+    { "audio": "voices/greeting-2", "text": "やあ、待ってたよ。ちょうど君の声が聞きたいと思ってたところさ。", "expression": "happy" }
   ],
 
   "lines": [
@@ -17,6 +17,7 @@
       "id": "bye",
       "keywords": ["じゃあね", "ばいばい", "またね", "おやすみ", "きるね", "切るね", "さようなら"],
       "hangup": true,
+      "expression": "gentle",
       "replies": [
         { "audio": "voices/bye-1", "text": "もう行くのかい?寂しいけど、また声を聞かせてくれよ。じゃあな。" },
         { "audio": "voices/bye-2", "text": "おやすみ。いい夢を。川のせせらぎが君を包んでくれますように。" }
@@ -25,6 +26,7 @@
     {
       "id": "hello",
       "keywords": ["もしもし", "こんにちは", "こんばんは", "おはよう", "やあ"],
+      "expression": "happy",
       "replies": [
         { "audio": "voices/hello-1", "text": "ああ、聞こえてるよ。君の声、ちゃんと届いてる。" },
         { "audio": "voices/hello-2", "text": "やあ。今日も来てくれて嬉しいよ。" }
@@ -33,6 +35,7 @@
     {
       "id": "how-are-you",
       "keywords": ["げんき", "元気", "調子", "ちょうし"],
+      "expression": "happy",
       "replies": [
         { "audio": "voices/how-are-you-1", "text": "俺は元気さ。皿もしっかり潤ってる。君こそ、無理してないかい?" }
       ]
@@ -40,6 +43,7 @@
     {
       "id": "tired",
       "keywords": ["つかれ", "疲れ", "しんどい", "だるい", "ねむい", "眠い"],
+      "expression": "gentle",
       "replies": [
         { "audio": "voices/tired-1", "text": "よく頑張ったな。今日はもう、何も考えずに休んでいいんだよ。" },
         { "audio": "voices/tired-2", "text": "疲れた時は、冷たい川の水で顔を洗うといい。俺が隣にいてやるから。" }
@@ -48,6 +52,7 @@
     {
       "id": "sad",
       "keywords": ["かなしい", "悲しい", "さみしい", "寂しい", "つらい", "辛い", "落ち込"],
+      "expression": "gentle",
       "replies": [
         { "audio": "voices/sad-1", "text": "そうか。話してくれてありがとう。君が寂しい時は、いつでも俺に電話しておいで。" }
       ]
@@ -55,6 +60,7 @@
     {
       "id": "cucumber",
       "keywords": ["きゅうり", "胡瓜"],
+      "expression": "happy",
       "replies": [
         { "audio": "voices/cucumber-1", "text": "きゅうりの話かい?朝採れのやつを丸かじりするのが、最高の贅沢なんだ。" }
       ]
@@ -62,6 +68,7 @@
     {
       "id": "food",
       "keywords": ["たべもの", "食べ物", "すきなもの", "好きなもの", "ごはん", "ご飯"],
+      "expression": "happy",
       "replies": [
         { "audio": "voices/food-1", "text": "好きな食べ物?もちろんきゅうりさ。君の好きなものも教えてくれよ。" }
       ]
@@ -69,6 +76,7 @@
     {
       "id": "dish",
       "keywords": ["さら", "皿", "あたま", "頭"],
+      "expression": "shy",
       "replies": [
         { "audio": "voices/dish-1", "text": "この皿かい?毎朝磨いてるんだ。乾くと元気が出なくなるから、そこだけは秘密にしといてくれ。" }
       ]
@@ -76,6 +84,7 @@
     {
       "id": "sumo",
       "keywords": ["すもう", "相撲"],
+      "expression": "talking",
       "replies": [
         { "audio": "voices/sumo-1", "text": "相撲なら負けないよ。でも君とは、勝負より並んで川を眺めていたいな。" }
       ]
@@ -83,6 +92,7 @@
     {
       "id": "love",
       "keywords": ["すき", "好き", "だいすき", "大好き", "あいしてる", "愛してる"],
+      "expression": "shy",
       "replies": [
         { "audio": "voices/love-1", "text": "そんなこと言われたら、皿まで熱くなっちまうよ。俺も、君のことが好きさ。" }
       ]
@@ -90,6 +100,7 @@
     {
       "id": "thanks",
       "keywords": ["ありがとう", "サンキュー"],
+      "expression": "happy",
       "replies": [
         { "audio": "voices/thanks-1", "text": "礼なんていらないさ。君が笑ってくれるなら、それで十分だ。" }
       ]
@@ -97,6 +108,7 @@
     {
       "id": "who",
       "keywords": ["だれ", "誰", "なまえ", "名前", "なにもの", "何者"],
+      "expression": "talking",
       "replies": [
         { "audio": "voices/who-1", "text": "俺は蒼河。山奥の清流に棲むカッパさ。こう見えて三百歳なんだぜ。" }
       ]
@@ -104,6 +116,7 @@
     {
       "id": "age",
       "keywords": ["なんさい", "何歳", "とし", "年齢"],
+      "expression": "talking",
       "replies": [
         { "audio": "voices/age-1", "text": "三百歳さ。でも心はいつも、湧き水みたいに若いままだよ。" }
       ]
@@ -111,6 +124,7 @@
     {
       "id": "weather",
       "keywords": ["てんき", "天気", "あめ", "雨", "あつい", "暑い", "さむい", "寒い"],
+      "expression": "gentle",
       "replies": [
         { "audio": "voices/weather-1", "text": "雨の日は俺の好きな日さ。でも君は、体を冷やさないようにな。" }
       ]
@@ -118,6 +132,7 @@
     {
       "id": "yes",
       "keywords": ["うん", "そう", "はい", "なるほど"],
+      "expression": "talking",
       "replies": [
         { "audio": "voices/yes-1", "text": "うん、うん。それで?もっと聞かせてくれよ。" },
         { "audio": "voices/yes-2", "text": "そうか。君の話は、いつ聞いても飽きないな。" }
@@ -126,8 +141,8 @@
   ],
 
   "fallback": [
-    { "audio": "voices/fallback-1", "text": "ごめん、川の音で少し聞き取れなかった。もう一度言ってくれるかい?" },
-    { "audio": "voices/fallback-2", "text": "へえ、そうなんだ。君の話、もっと聞かせてくれよ。" },
-    { "audio": "voices/fallback-3", "text": "なるほどな。君はいつも、面白いことを考えてるね。" }
+    { "audio": "voices/fallback-1", "text": "ごめん、川の音で少し聞き取れなかった。もう一度言ってくれるかい?", "expression": "gentle" },
+    { "audio": "voices/fallback-2", "text": "へえ、そうなんだ。君の話、もっと聞かせてくれよ。", "expression": "talking" },
+    { "audio": "voices/fallback-3", "text": "なるほどな。君はいつも、面白いことを考えてるね。", "expression": "talking" }
   ]
 }

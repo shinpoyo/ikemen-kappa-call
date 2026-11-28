@@ -4,35 +4,7 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const AVATAR_SVG = `
-<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="イケメンカッパ">
-  <defs>
-    <radialGradient id="skin" cx="50%" cy="40%" r="60%">
-      <stop offset="0%" stop-color="#8fe3b8"/><stop offset="100%" stop-color="#3fae84"/>
-    </radialGradient>
-    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1d5f63"/><stop offset="100%" stop-color="#0e3a40"/>
-    </linearGradient>
-    <radialGradient id="dish" cx="40%" cy="35%" r="70%">
-      <stop offset="0%" stop-color="#ffffff"/><stop offset="100%" stop-color="#bfe8f2"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="100" cy="190" rx="70" ry="30" fill="#2b8a6a"/>
-  <rect x="86" y="140" width="28" height="30" rx="10" fill="#3fae84"/>
-  <ellipse cx="100" cy="105" rx="52" ry="58" fill="url(#skin)"/>
-  <path d="M46 92 C40 50 70 30 100 32 C135 30 162 52 154 96 C146 74 132 64 118 62 C122 74 112 84 96 88 C102 76 98 68 92 64 C76 70 62 80 46 92 Z" fill="url(#hair)"/>
-  <ellipse cx="100" cy="38" rx="38" ry="11" fill="url(#dish)" stroke="#9fd3df" stroke-width="2"/>
-  <ellipse cx="88" cy="35" rx="10" ry="3" fill="#fff" opacity=".9"/>
-  <path d="M66 104 Q78 96 90 103" stroke="#123" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M110 103 Q122 96 134 104" stroke="#123" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <path d="M70 112 Q79 107 88 112 Q79 117 70 112 Z" fill="#0d2b2e"/>
-  <path d="M112 112 Q121 107 130 112 Q121 117 112 112 Z" fill="#0d2b2e"/>
-  <circle cx="81" cy="111" r="1.6" fill="#fff"/><circle cx="123" cy="111" r="1.6" fill="#fff"/>
-  <path d="M100 116 L97 128 L102 128" stroke="#2c8a66" stroke-width="2" fill="none" stroke-linecap="round"/>
-  <path d="M88 140 Q100 147 114 139" stroke="#1d5a45" stroke-width="3" fill="none" stroke-linecap="round"/>
-  <ellipse cx="70" cy="128" rx="7" ry="4" fill="#ff9aa8" opacity=".35"/>
-  <ellipse cx="130" cy="128" rx="7" ry="4" fill="#ff9aa8" opacity=".35"/>
-</svg>`;
+const EXPRESSIONS = ["normal", "happy", "shy", "gentle", "talking"];
 
 const MALE_VOICE = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i;
 
@@ -51,6 +23,7 @@ const state = {
   streamDone: true,
   hangupAfterSpeak: false,
   timerId: null,
+  exprTimerId: null,
   startedAt: 0,
   voice: null,
   player: new Audio(),
@@ -62,10 +35,18 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 init();
 
 async function init() {
-  // 同じSVGを複数置くとグラデーションIDが衝突するので、要素ごとにIDを変える
-  document.querySelectorAll("[data-avatar]").forEach((el, i) => {
-    el.innerHTML = AVATAR_SVG.replace(/id="(\w+)"/g, `id="$1-${i}"`).replace(/url\(#(\w+)\)/g, `url(#$1-${i})`);
-  });
+  // 表情差分を先読みして重ねておき、opacity で滑らかに切り替える
+  const idleAvatar = $("#screen-idle [data-avatar]");
+  if (idleAvatar) {
+    idleAvatar.innerHTML = `<img src="images/normal.jpg" alt="蒼河" class="active" />`;
+  }
+  const callAvatar = $("#screen-call [data-avatar]");
+  if (callAvatar) {
+    callAvatar.innerHTML = EXPRESSIONS.map(
+      (expr) =>
+        `<img src="images/${expr}.jpg" alt="蒼河" data-expr="${expr}" class="${expr === "normal" ? "active" : ""}" />`,
+    ).join("");
+  }
   try {
     state.lines = await (await fetch("lines.json", { cache: "no-cache" })).json();
   } catch {
@@ -142,9 +123,10 @@ async function resolveAudio(audio) {
 }
 
 // 録音ファイルを再生。無い・再生できない場合は読み上げ音声で代用する
-async function say(reply) {
+async function say(reply, fallbackExpression) {
   setCaption(reply.text);
   setStatus("話しています");
+  setExpression(reply.expression || fallbackExpression || guessExpression(reply.text));
   state.messages.push({ role: "assistant", content: reply.text });
 
   state.speakQueue++;
@@ -197,7 +179,10 @@ function speak(text) {
 
 function finishOne() {
   state.speakQueue = Math.max(0, state.speakQueue - 1);
-  if (state.speakQueue === 0) setSpeaking(false);
+  if (state.speakQueue === 0) {
+    setSpeaking(false);
+    scheduleNormalExpression();
+  }
   maybeFinishTurn();
 }
 
@@ -211,6 +196,31 @@ function stopAllAudio() {
 
 function setSpeaking(on) {
   $("#ripple").classList.toggle("on", on);
+}
+
+// ---------- 表情 ----------
+function setExpression(name) {
+  clearTimeout(state.exprTimerId);
+  state.exprTimerId = null;
+  const expr = EXPRESSIONS.includes(name) ? name : "normal";
+  document.querySelectorAll("#screen-call [data-avatar] img").forEach((img) => {
+    img.classList.toggle("active", img.dataset.expr === expr);
+  });
+}
+
+function scheduleNormalExpression(delay = 1200) {
+  clearTimeout(state.exprTimerId);
+  state.exprTimerId = setTimeout(() => {
+    if (state.speakQueue === 0) setExpression("normal");
+  }, delay);
+}
+
+// AI 返答など expression 未指定のテキストから自然な表情を推測する
+function guessExpression(text) {
+  if (/好き|愛し|照れ|秘密|熱く/.test(text)) return "shy";
+  if (/ごめん|寂し|疲れ|無理|心配|大丈夫|おやすみ|休んで|冷やさ/.test(text)) return "gentle";
+  if (/嬉しい|笑|ありがとう|きゅうり|元気|待ってた|きらめ/.test(text)) return "happy";
+  return "talking";
 }
 
 // ---------- 音声認識(ブラウザ内で処理、サーバー通信なし) ----------
@@ -279,7 +289,7 @@ async function userSaid(text) {
   if (line) {
     if (line.hangup) state.hangupAfterSpeak = true;
     state.streamDone = true;
-    return say(pick(line.replies));
+    return say(pick(line.replies), line.expression);
   }
 
   // 2. 想定外の話題は、許可されていれば AI に任せる
@@ -330,6 +340,7 @@ async function askAI() {
           pending += data.text;
           setStatus("話しています");
           setCaption(reply);
+          setExpression(guessExpression(reply));
           const m = pending.match(/^[\s\S]*[。!?!?\n]/);
           if (m) {
             speak(m[0]);
@@ -376,6 +387,7 @@ async function startCall() {
   $("#btn-mute").classList.remove("on");
   $("#you").textContent = "";
   setCaption("");
+  setExpression("normal");
   if (!SR) $("#text-form").classList.add("show");
 
   setStatus("呼び出し中…");
@@ -399,6 +411,7 @@ function hangUp() {
   stopListening();
   stopAllAudio();
   clearInterval(state.timerId);
+  setExpression("normal");
   setStatus("通話終了");
   setTimeout(() => showScreen("idle"), 800);
 }
