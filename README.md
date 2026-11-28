@@ -8,11 +8,25 @@
 
 ## しくみ
 
-1. ブラウザのマイクで話す(Web Speech API の音声認識、日本語)
-2. サーバーが Claude API(`claude-opus-5-5`)にキャラ設定つきで送信し、返答をストリーミング受信
-3. 返答を文ごとにブラウザの音声合成で読み上げ、読み終わったら自動で次の発話を聞き取り
+基本は**録音したセリフ**で会話し、想定外の話題のときだけ AI が答えます。
 
+1. ブラウザのマイクで話す(Web Speech API の音声認識。ブラウザ内で処理、サーバー通信なし)
+2. 話した言葉に `public/lines.json` のキーワードが含まれていれば、対応する録音セリフを再生
+3. どれにも当てはまらないときだけ、Claude API(`claude-opus-5-5`)がキャラとして返答して読み上げ(1回の通話で最大5回まで)
+4. AI が使えない・上限に達した・オフのときは、相づちの録音セリフで返す
+5. 「じゃあね」「おやすみ」などで、お別れのセリフのあと自動で電話が切れる
+
+録音ファイルがまだ無いセリフは、ブラウザの読み上げ音声で代わりに再生されます。
 マイクが使えない環境では「文字」ボタンから文字入力でも話せます。
+
+## セリフと録音
+
+- セリフ・反応するキーワード・録音ファイル名は `public/lines.json` で設定します。上にあるものほど優先されます
+- 録音は `public/voices/` に置きます(mp3 / m4a / wav)
+- 録音する人向けの台本は [docs/録音台本.md](docs/録音台本.md)。セリフを変えたら `npm run daihon` で作り直せます
+- AI を使う回数は `lines.json` の `ai.maxPerCall`、使わない場合は `ai.enabled` を `false` に
+
+AI を完全にオフにすれば `public/` だけで動くので、GitHub Pages などの静的サイトとしても公開できます。
 
 ## 動かし方
 
@@ -33,7 +47,8 @@ API キーなしで画面だけ試すときは `KAPPA_MOCK=1 npm start`(決ま�
 
 ## キャラクターを変える
 
-`character.js` の名前・性格・第一声を書き換えると反映されます。
+- 名前・肩書き・セリフ: `public/lines.json`
+- AI が答えるときの性格・口調: `character.js`
 
 ## 環境変数
 
@@ -42,13 +57,17 @@ API キーなしで画面だけ試すときは `KAPPA_MOCK=1 npm start`(決ま�
 | `ANTHROPIC_API_KEY` | Claude API キー | (必須) |
 | `KAPPA_MODEL` | 使うモデル | `claude-opus-5-5` |
 | `PORT` | ポート番号 | `3000` |
+| `KAPPA_AI` | `off` で AI を使わず録音セリフだけで動かす | なし |
 | `KAPPA_MOCK` | `1` で API を呼ばないモック動作 | なし |
 
 ## ファイル構成
 
 ```
 server.js        Express サーバー(/api/chat で Claude の返答を SSE 配信)
-character.js     キャラ設定(システムプロンプト・第一声)
+character.js     AI 用のキャラ設定(システムプロンプト)
 public/          通話画面(HTML / CSS / JS)
+public/lines.json  セリフ・キーワード・録音ファイルの対応表
+public/voices/   録音ファイル置き場
+scripts/         録音台本の生成スクリプト
 WORK_LOG.md      作業履歴
 ```

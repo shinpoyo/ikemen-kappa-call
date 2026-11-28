@@ -1,5 +1,6 @@
 // イケメンカッパ通話アプリ(フロントエンド)
-// 音声認識: Web Speech API (SpeechRecognition) / 音声合成: speechSynthesis
+// 返答は基本的に録音セリフ(public/lines.json)。想定外の話題だけ AI(/api/chat)に任せる。
+// 音声認識: Web Speech API (SpeechRecognition) / 録音がないセリフ: speechSynthesis で代読
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -33,20 +34,27 @@ const AVATAR_SVG = `
   <ellipse cx="130" cy="128" rx="7" ry="4" fill="#ff9aa8" opacity=".35"/>
 </svg>`;
 
+const MALE_VOICE = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i;
+
 const state = {
   active: false,
   muted: false,
-  busy: false, // 返答生成中 or 読み上げ中
-  messages: [],
-  character: null,
+  busy: false, // 返答中(再生中・AI生成中)
+  messages: [], // AI に渡す会話履歴
+  lines: null,
+  aiCount: 0,
+  fallbackIndex: 0,
   recognition: null,
   listening: false,
   abort: null,
   speakQueue: 0,
   streamDone: true,
+  hangupAfterSpeak: false,
   timerId: null,
   startedAt: 0,
   voice: null,
+  player: new Audio(),
+  missingAudio: new Set(),
 };
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -59,12 +67,14 @@ async function init() {
     el.innerHTML = AVATAR_SVG.replace(/id="(\w+)"/g, `id="$1-${i}"`).replace(/url\(#(\w+)\)/g, `url(#$1-${i})`);
   });
   try {
-    state.character = await (await fetch("/api/character")).json();
-    document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = state.character.name));
-    document.querySelectorAll("[data-title]").forEach((el) => (el.textContent = state.character.title));
+    state.lines = await (await fetch("lines.json", { cache: "no-cache" })).json();
   } catch {
-    state.character = { name: "蒼河", greeting: "もしもし、蒼河だ。" };
+    state.lines = { name: "蒼河", greeting: [{ text: "もしもし、蒼河だ。" }], lines: [], fallback: [{ text: "もう一度言ってくれるかい?" }] };
   }
+  for (const line of state.lines.lines) line._keys = line.keywords.map(normalize);
+  document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = state.lines.name));
+  document.querySelectorAll("[data-title]").forEach((el) => (el.textContent = state.lines.title || ""));
+
   if (!SR) $("#support-warning").hidden = false;
   pickVoice();
   speechSynthesis.addEventListener?.("voiceschanged", pickVoice);
@@ -85,12 +95,61 @@ async function init() {
   });
 }
 
-// ---------- 音声合成 ----------
+// ---------- セリフ選び ----------
+// カタカナ→ひらがな、全角半角・空白・記号をそろえて比較する
+function normalize(s) {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s、。,.!?!?ー〜~]/g, "");
+}
+
+function findLine(text) {
+  const t = normalize(text);
+  return state.lines.lines.find((line) => line._keys.some((k) => k && t.includes(k)));
+}
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function nextFallback() {
+  const list = state.lines.fallback;
+  return list[state.fallbackIndex++ % list.length];
+}
+
+// ---------- 再生 ----------
+// 録音ファイルを再生。無い・再生できない場合は読み上げ音声で代用する
+function say(reply) {
+  setCaption(reply.text);
+  setStatus("話しています");
+  state.messages.push({ role: "assistant", content: reply.text });
+  if (!reply.audio || state.missingAudio.has(reply.audio)) return speak(reply.text);
+
+  state.speakQueue++;
+  setSpeaking(true);
+  const player = state.player;
+  let finished = false;
+  const done = (failed) => {
+    if (finished) return;
+    finished = true;
+    player.onended = player.onerror = null;
+    if (failed) {
+      state.missingAudio.add(reply.audio);
+      speak(reply.text); // 先に代わりを積んでから終了処理
+    }
+    finishOne();
+  };
+  player.onended = () => done(false);
+  player.onerror = () => done(true);
+  player.src = reply.audio;
+  player.play().catch(() => done(true));
+}
+
 function pickVoice() {
   const voices = speechSynthesis.getVoices().filter((v) => v.lang?.replace("_", "-").startsWith("ja"));
-  // 男性っぽい声を優先(環境により名前が異なる)
-  const male = /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i;
-  state.voice = voices.find((v) => male.test(v.name)) || voices[0] || null;
+  state.voice = voices.find((v) => MALE_VOICE.test(v.name)) || voices[0] || null;
 }
 
 function speak(text) {
@@ -100,25 +159,38 @@ function speak(text) {
   u.lang = "ja-JP";
   if (state.voice) u.voice = state.voice;
   // 男性の声がない環境でも少し低めの落ち着いた声に
-  u.pitch = state.voice && /otoya|ichiro|keita|hattori|takumi|daichi|naoki|male|男性/i.test(state.voice.name) ? 0.95 : 0.7;
+  u.pitch = state.voice && MALE_VOICE.test(state.voice.name) ? 0.95 : 0.7;
   u.rate = 1.05;
   state.speakQueue++;
   setSpeaking(true);
-  const done = () => {
-    state.speakQueue = Math.max(0, state.speakQueue - 1);
-    if (state.speakQueue === 0) setSpeaking(false);
-    maybeFinishTurn();
+  let finished = false;
+  u.onend = u.onerror = () => {
+    if (finished) return;
+    finished = true;
+    finishOne();
   };
-  u.onend = done;
-  u.onerror = done;
   speechSynthesis.speak(u);
+}
+
+function finishOne() {
+  state.speakQueue = Math.max(0, state.speakQueue - 1);
+  if (state.speakQueue === 0) setSpeaking(false);
+  maybeFinishTurn();
+}
+
+function stopAllAudio() {
+  speechSynthesis.cancel();
+  state.player.onended = state.player.onerror = null;
+  state.player.pause();
+  state.speakQueue = 0;
+  setSpeaking(false);
 }
 
 function setSpeaking(on) {
   $("#ripple").classList.toggle("on", on);
 }
 
-// ---------- 音声認識 ----------
+// ---------- 音声認識(ブラウザ内で処理、サーバー通信なし) ----------
 function startListening() {
   if (!SR || !state.active || state.muted || state.busy || state.listening) return;
   const rec = new SR();
@@ -170,24 +242,45 @@ function stopListening() {
 
 // ---------- 会話 ----------
 async function userSaid(text) {
-  if (!state.active) return;
+  if (!state.active || state.hangupAfterSpeak) return;
   stopListening();
-  speechSynthesis.cancel();
-  state.speakQueue = 0;
+  stopAllAudio();
   state.abort?.abort();
 
   $("#you").textContent = text;
   state.messages.push({ role: "user", content: text });
   state.busy = true;
+
+  // 1. キーワードに合う録音セリフがあればそれを返す
+  const line = findLine(text);
+  if (line) {
+    if (line.hangup) state.hangupAfterSpeak = true;
+    state.streamDone = true;
+    return say(pick(line.replies));
+  }
+
+  // 2. 想定外の話題は、許可されていれば AI に任せる
+  const ai = state.lines.ai || {};
+  if (ai.enabled && state.aiCount < (ai.maxPerCall ?? 5)) {
+    state.aiCount++;
+    const ok = await askAI();
+    if (ok || !state.active) return;
+  }
+
+  // 3. それ以外は相づちの録音セリフ
+  state.streamDone = true;
+  say(nextFallback());
+}
+
+// AI に返答を作ってもらい、文ごとに読み上げる。失敗したら false
+async function askAI() {
   state.streamDone = false;
   setStatus("考え中…");
   setCaption("");
-
   const controller = new AbortController();
   state.abort = controller;
   let reply = "";
   let pending = "";
-
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
@@ -214,7 +307,6 @@ async function userSaid(text) {
           pending += data.text;
           setStatus("話しています");
           setCaption(reply);
-          // 文の区切りごとに読み上げて、待ち時間を短くする
           const m = pending.match(/^[\s\S]*[。!?!?\n]/);
           if (m) {
             speak(m[0]);
@@ -226,21 +318,23 @@ async function userSaid(text) {
       }
     }
     if (pending.trim()) speak(pending);
-    if (reply.trim()) state.messages.push({ role: "assistant", content: reply.trim() });
+    if (!reply.trim()) throw new Error("empty");
+    state.messages.push({ role: "assistant", content: reply.trim() });
+    return true;
   } catch (err) {
-    if (controller.signal.aborted) return;
-    state.messages.pop(); // 失敗した発話は履歴から外す
-    setStatus("通話が不安定です");
-    setCaption(`(${err.message || "エラー"})`);
+    if (!controller.signal.aborted) console.warn("AI 応答に失敗したので録音セリフで返します:", err.message);
+    return reply.trim() !== "" && !controller.signal.aborted;
   } finally {
     if (state.abort === controller) state.abort = null;
     state.streamDone = true;
-    maybeFinishTurn();
+    // 失敗時は呼び出し元が録音セリフで返すので、ここでは聞き取りに戻さない
+    if (reply.trim()) maybeFinishTurn();
   }
 }
 
 function maybeFinishTurn() {
   if (!state.active || !state.streamDone || state.speakQueue > 0) return;
+  if (state.hangupAfterSpeak) return hangUp();
   state.busy = false;
   if (state.muted) setStatus("ミュート中");
   else if (!SR) setStatus("文字で話しかけてください");
@@ -249,12 +343,13 @@ function maybeFinishTurn() {
 
 // ---------- 通話操作 ----------
 async function startCall() {
-  // iOS Safari 対策: ユーザー操作中に一度だけ音声合成を起動しておく
+  // iOS Safari 対策: ユーザー操作中に一度だけ音声合成と音声再生を起動しておく
   speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+  state.player.src = silentWav();
+  state.player.play().catch(() => {});
+
   showScreen("call");
-  state.active = true;
-  state.muted = false;
-  state.messages = [];
+  Object.assign(state, { active: true, muted: false, messages: [], aiCount: 0, hangupAfterSpeak: false });
   $("#btn-mute").classList.remove("on");
   $("#you").textContent = "";
   setCaption("");
@@ -269,25 +364,20 @@ async function startCall() {
   tickTimer();
   state.timerId = setInterval(tickTimer, 1000);
 
-  const greeting = state.character.greeting;
-  state.messages.push({ role: "assistant", content: greeting });
   state.busy = true;
   state.streamDone = true;
-  setStatus("話しています");
-  setCaption(greeting);
-  speak(greeting);
+  say(pick(state.lines.greeting));
 }
 
 function hangUp() {
   state.active = false;
+  state.hangupAfterSpeak = false;
   state.abort?.abort();
   stopListening();
-  speechSynthesis.cancel();
-  state.speakQueue = 0;
+  stopAllAudio();
   clearInterval(state.timerId);
-  setSpeaking(false);
   setStatus("通話終了");
-  setTimeout(() => showScreen("idle"), 600);
+  setTimeout(() => showScreen("idle"), 800);
 }
 
 function toggleMute() {
@@ -315,6 +405,19 @@ function setCaption(t) {
 function tickTimer() {
   const s = Math.floor((Date.now() - state.startedAt) / 1000);
   $("#timer").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// 0.1秒の無音 WAV(iOS で音声再生を許可させるため)
+function silentWav() {
+  const n = 800;
+  const b = new Uint8Array(44 + n).fill(128);
+  const v = new DataView(b.buffer);
+  const str = (o, s) => [...s].forEach((c, i) => (b[o + i] = c.charCodeAt(0)));
+  str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  str(36, "data"); v.setUint32(40, n, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
 }
 
 // 呼び出し音(WebAudio で生成)

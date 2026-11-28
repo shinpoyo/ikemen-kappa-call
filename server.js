@@ -2,13 +2,15 @@ import express from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { character, systemPrompt, greeting } from "./character.js";
+import { systemPrompt } from "./character.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const client = new Anthropic(); // ANTHROPIC_API_KEY を環境変数から読み込みます
 const MODEL = process.env.KAPPA_MODEL || "claude-opus-5-5";
 const PORT = Number(process.env.PORT) || 3000;
+// KAPPA_AI=off で AI を使わず、録音セリフだけで動かします
+const AI_OFF = process.env.KAPPA_AI === "off";
 // KAPPA_MOCK=1 で API キーなしでも画面と音声の動作確認ができます
 const MOCK = process.env.KAPPA_MOCK === "1";
 const MOCK_REPLIES = [
@@ -20,12 +22,10 @@ const MOCK_REPLIES = [
 app.use(express.json({ limit: "200kb" }));
 app.use(express.static(path.join(here, "public")));
 
-app.get("/api/character", (_req, res) => {
-  res.json({ ...character, greeting });
-});
-
+// 録音セリフで返せない話題のときだけ呼ばれる。
 // 会話履歴を受け取り、カッパの返答を Server-Sent Events でストリーミング返却
 app.post("/api/chat", async (req, res) => {
+  if (AI_OFF) return res.status(503).json({ error: "AI はオフです" });
   const history = sanitize(req.body?.messages);
   if (!history.length || history[history.length - 1].role !== "user") {
     return res.status(400).json({ error: "messages の最後は user である必要があります" });
@@ -56,7 +56,7 @@ app.post("/api/chat", async (req, res) => {
     const stream = client.beta.messages.stream(
       {
         model: MODEL,
-        max_tokens: 2000,
+        max_tokens: 1000,
         // 電話なので応答速度を優先
         output_config: { effort: "low" },
         // 安全分類器で拒否された場合はサーバー側で自動的に別モデルへフォールバック
@@ -108,7 +108,8 @@ function sanitize(messages) {
 
 app.listen(PORT, () => {
   console.log(`イケメンカッパ通話アプリ: http://localhost:${PORT}`);
-  if (MOCK) console.log("モックモードで起動中(Claude API は呼びません)");
+  if (AI_OFF) console.log("AI オフ(録音セリフのみ)で起動中");
+  else if (MOCK) console.log("モックモードで起動中(Claude API は呼びません)");
   else if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN)
     console.warn("注意: ANTHROPIC_API_KEY が未設定です。.env か環境変数で設定してください。");
 });
