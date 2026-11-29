@@ -537,7 +537,7 @@ function clearChat() {
 
 function renderChat() {
   const log = $("#chat-log");
-  log.innerHTML = "";
+  log.innerHTML = `<div class="chat-date"><span>今日</span></div>`;
   for (const msg of state.chatMessages) log.appendChild(createBubbleEl(msg));
 }
 
@@ -551,17 +551,39 @@ function createBubbleEl(msg) {
     img.src = `images/${expr}.jpg`;
     img.alt = state.lines?.name || "蒼河";
     row.appendChild(img);
+
+    const body = document.createElement("div");
+    body.className = "msg-body";
+    const nameEl = document.createElement("div");
+    nameEl.className = "msg-name";
+    nameEl.textContent = state.lines?.name || "蒼河";
+    const bubble = document.createElement("div");
+    bubble.className = "msg-bubble";
+    bubble.textContent = msg.content;
+    body.appendChild(nameEl);
+    body.appendChild(bubble);
+    row.appendChild(body);
+  } else {
+    const bubble = document.createElement("div");
+    bubble.className = "msg-bubble";
+    bubble.textContent = msg.content;
+    row.appendChild(bubble);
   }
-  const bubble = document.createElement("div");
-  bubble.className = "msg-bubble";
-  bubble.textContent = msg.content;
-  row.appendChild(bubble);
+  const meta = document.createElement("div");
+  meta.className = "msg-meta";
+  if (msg.role === "user") {
+    const readEl = document.createElement("span");
+    readEl.className = "msg-read";
+    readEl.textContent = msg.read === false ? "" : "既読";
+    meta.appendChild(readEl);
+  }
   if (msg.time) {
     const time = document.createElement("span");
     time.className = "msg-time";
     time.textContent = msg.time;
-    row.appendChild(time);
+    meta.appendChild(time);
   }
+  row.appendChild(meta);
   return row;
 }
 
@@ -609,18 +631,26 @@ async function sendChat(text) {
   const clean = text.trim();
   if (!clean) return;
 
-  const userMsg = { role: "user", content: clean, time: nowTime() };
+  const userMsg = { role: "user", content: clean, time: nowTime(), read: false };
   state.chatMessages.push(userMsg);
   saveChat();
-  $("#chat-log").appendChild(createBubbleEl(userMsg));
+  const userRow = createBubbleEl(userMsg);
+  $("#chat-log").appendChild(userRow);
   scrollChatBottom();
 
   setChatBusy(true);
 
+  // 少し間を置いて「既読」をつける(LINE らしいテンポ)
+  await new Promise((r) => setTimeout(r, 180));
+  userMsg.read = true;
+  const readEl = userRow.querySelector(".msg-read");
+  if (readEl) readEl.textContent = "既読";
+  saveChat();
+
   // 入力中インジケーターを表示
   const typingRow = document.createElement("div");
   typingRow.className = "msg assistant";
-  typingRow.innerHTML = `<img class="msg-avatar" src="images/talking.jpg" alt="蒼河" /><div class="msg-bubble"><span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+  typingRow.innerHTML = `<img class="msg-avatar" src="images/talking.jpg" alt="蒼河" /><div class="msg-body"><div class="msg-name">${state.lines?.name || "蒼河"}</div><div class="msg-bubble"><span class="typing-dots"><span></span><span></span><span></span></span></div></div>`;
   $("#chat-log").appendChild(typingRow);
   scrollChatBottom();
 
@@ -640,7 +670,7 @@ async function sendChat(text) {
   const line = findLine(clean);
   if (line) {
     const reply = pick(line.replies);
-    await new Promise((r) => setTimeout(r, 320));
+    await new Promise((r) => setTimeout(r, 260));
     return finishReply(reply.text, reply.expression || line.expression);
   }
 
@@ -660,7 +690,7 @@ async function sendChat(text) {
 
   // 3. それ以外は相づちセリフ
   const fb = nextFallback();
-  await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, 220));
   finishReply(fb.text, fb.expression);
 }
 
@@ -700,10 +730,17 @@ async function askAIChat(typingRow) {
             avatarEl = document.createElement("img");
             avatarEl.className = "msg-avatar";
             avatarEl.alt = state.lines?.name || "蒼河";
+            const body = document.createElement("div");
+            body.className = "msg-body";
+            const nameEl = document.createElement("div");
+            nameEl.className = "msg-name";
+            nameEl.textContent = state.lines?.name || "蒼河";
             bubbleEl = document.createElement("div");
             bubbleEl.className = "msg-bubble";
+            body.appendChild(nameEl);
+            body.appendChild(bubbleEl);
             typingRow.appendChild(avatarEl);
-            typingRow.appendChild(bubbleEl);
+            typingRow.appendChild(body);
           }
           avatarEl.src = `images/${expr}.jpg`;
           setChatHeaderExpr(expr);
@@ -716,10 +753,13 @@ async function askAIChat(typingRow) {
     }
     if (!reply.trim()) throw new Error("empty");
     const time = nowTime();
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
     const timeEl = document.createElement("span");
     timeEl.className = "msg-time";
     timeEl.textContent = time;
-    typingRow.appendChild(timeEl);
+    meta.appendChild(timeEl);
+    typingRow.appendChild(meta);
     return { role: "assistant", content: reply.trim(), expr: guessExpression(reply), time };
   } catch (err) {
     if (!controller.signal.aborted) console.warn("チャット AI 応答に失敗:", err.message);
